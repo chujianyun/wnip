@@ -289,6 +289,10 @@ final class OverlayController: OverlayControlling {
             } else {
                 _ = viewModel?.annotationModel.undo()
             }
+            if let viewModel {
+                viewModel.isAnnotating = !viewModel.annotationModel.document.annotations.isEmpty
+                    || viewModel.annotationModel.textEditorOrigin != nil
+            }
             callbacks.onUndo()
         case .copy, .save, .pin, .background, .preview:
             guard var presentation, presentation.showsToolbar,

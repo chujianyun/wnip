@@ -28,10 +28,24 @@ enum OverlayInteractionGeometry {
         selection: CGRect,
         hitRadius: CGFloat = 8
     ) -> SelectionHandle? {
-        guard !selection.standardized.isEmpty else { return nil }
-        return resizeHandleCenters(selection: selection).first { _, center in
+        let selection = selection.standardized
+        guard !selection.isEmpty else { return nil }
+        if let handle = resizeHandleCenters(selection: selection).first(where: { _, center in
             hypot(point.x - center.x, point.y - center.y) <= hitRadius
-        }?.0
+        })?.0 {
+            return handle
+        }
+        let withinHorizontalSpan = point.x >= selection.minX - hitRadius && point.x <= selection.maxX + hitRadius
+        let withinVerticalSpan = point.y >= selection.minY - hitRadius && point.y <= selection.maxY + hitRadius
+        if withinHorizontalSpan {
+            if abs(point.y - selection.maxY) <= hitRadius { return .top }
+            if abs(point.y - selection.minY) <= hitRadius { return .bottom }
+        }
+        if withinVerticalSpan {
+            if abs(point.x - selection.minX) <= hitRadius { return .left }
+            if abs(point.x - selection.maxX) <= hitRadius { return .right }
+        }
+        return nil
     }
 
     static func resizeHandleCenters(selection: CGRect) -> [(SelectionHandle, CGPoint)] {

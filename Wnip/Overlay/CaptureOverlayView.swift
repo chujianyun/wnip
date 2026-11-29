@@ -6,6 +6,7 @@ final class CaptureOverlayViewModel: ObservableObject {
     @Published private(set) var visibleFrame: CGRect
     let annotationModel = AnnotationCanvasModel()
     @Published var isAnnotating = false
+    @Published var customToolbarOrigin: CGPoint?
     @Published private(set) var sourceImage: NSImage?
     @Published var presentation: OverlayPresentation
 
@@ -23,6 +24,15 @@ final class CaptureOverlayViewModel: ObservableObject {
         self.presentation = presentation
         self.visibleFrame = visibleFrame
     }
+
+    func moveToolbar(from startOrigin: CGPoint, byLocalTranslation translation: CGSize) {
+        customToolbarOrigin = ToolbarPlacement.movedOrigin(
+            from: startOrigin,
+            localTranslation: translation,
+            visibleFrame: visibleFrame,
+            toolbarSize: AnnotationToolbar.preferredSize
+        )
+    }
 }
 
 struct CaptureOverlayView: View {
@@ -36,7 +46,10 @@ struct CaptureOverlayView: View {
     let onDisplaySelected: (DisplayDescriptor) -> Void
     let onToolbarAction: (OverlayToolbarAction) -> Void
 
+    private static let overlayCoordinateSpace = "captureOverlayCoordinateSpace"
+
     @State private var selectionDrag: OverlaySelectionDrag?
+    @State private var toolbarDragStartGlobalOrigin: CGPoint?
 
     var body: some View {
         GeometryReader { proxy in
@@ -66,14 +79,27 @@ struct CaptureOverlayView: View {
                 }
 
                 if showsToolbar, let toolbarRect {
-                    AnnotationToolbar(model: viewModel.annotationModel, addingBackground: viewModel.presentation.addingBackground, onAction: onToolbarAction)
-                        .zIndex(2)
-                        .frame(width: toolbarRect.width, height: toolbarRect.height)
-                        .position(x: toolbarRect.midX, y: toolbarRect.midY)
+                    AnnotationToolbar(
+                        model: viewModel.annotationModel,
+                        isAnnotating: viewModel.isAnnotating,
+                        addingBackground: viewModel.presentation.addingBackground,
+                        onAction: onToolbarAction
+                    )
+                    .frame(width: toolbarRect.width, height: toolbarRect.height)
+                    .simultaneousGesture(toolbarDragGesture)
+                    .position(x: toolbarRect.midX, y: toolbarRect.midY)
+                    .zIndex(2)
                 }
             }
+            .coordinateSpace(name: Self.overlayCoordinateSpace)
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
+            .onChange(of: viewModel.annotationModel.textEditorOrigin) { oldOrigin, newOrigin in
+                if oldOrigin != nil, newOrigin == nil,
+                   viewModel.annotationModel.document.annotations.isEmpty {
+                    viewModel.isAnnotating = false
+                }
+            }
         }
         .background(Color.clear)
     }
@@ -137,7 +163,7 @@ struct CaptureOverlayView: View {
     }
 
     private var showsResizeHandles: Bool {
-        viewModel.presentation.mode == .region || viewModel.presentation.showsToolbar
+        !viewModel.isAnnotating && (viewModel.presentation.mode == .region || viewModel.presentation.showsToolbar)
     }
 
     private var showsToolbar: Bool {
@@ -145,13 +171,18 @@ struct CaptureOverlayView: View {
             viewModel.presentation.activeDisplayID == viewModel.display.id
     }
 
-    private var toolbarRect: CGRect? {
+    private var resolvedToolbarGlobalFrame: CGRect? {
         guard !viewModel.presentation.selection.rect.isEmpty else { return nil }
-        let globalFrame = ToolbarPlacement.resolve(
+        return ToolbarPlacement.resolve(
             selection: viewModel.presentation.selection.rect,
             visibleFrame: viewModel.visibleFrame,
-            toolbarSize: AnnotationToolbar.preferredSize
+            toolbarSize: AnnotationToolbar.preferredSize,
+            customOrigin: viewModel.customToolbarOrigin
         )
+    }
+
+    private var toolbarRect: CGRect? {
+        guard let globalFrame = resolvedToolbarGlobalFrame else { return nil }
         return OverlayInteractionGeometry.localRect(
             forGlobalRect: globalFrame,
             in: viewModel.display.frame
@@ -161,11 +192,26 @@ struct CaptureOverlayView: View {
     private var parameterControlsRect: CGRect? {
         guard showsToolbar else { return nil }
         let frame = AnnotationParameterControlsPlacement.resolve(
-            selection: viewModel.presentation.selection.rect, visibleFrame: viewModel.visibleFrame,
+            selection: viewModel.presentation.selection.rect,
+            visibleFrame: viewModel.visibleFrame,
             controlsSize: AnnotationParameterControls.preferredSize,
-            toolbarFrame: ToolbarPlacement.resolve(selection: viewModel.presentation.selection.rect,
-                visibleFrame: viewModel.visibleFrame, toolbarSize: AnnotationToolbar.preferredSize))
+            toolbarFrame: resolvedToolbarGlobalFrame
+        )
         return OverlayInteractionGeometry.localRect(forGlobalRect: frame, in: viewModel.display.frame)
+    }
+
+    private var toolbarDragGesture: some Gesture {
+        DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.overlayCoordinateSpace))
+            .onChanged { value in
+                if toolbarDragStartGlobalOrigin == nil {
+                    toolbarDragStartGlobalOrigin = resolvedToolbarGlobalFrame?.origin
+                }
+                guard let startOrigin = toolbarDragStartGlobalOrigin else { return }
+                viewModel.moveToolbar(from: startOrigin, byLocalTranslation: value.translation)
+            }
+            .onEnded { _ in
+                toolbarDragStartGlobalOrigin = nil
+            }
     }
 
     private func mask(size: CGSize) -> some View {

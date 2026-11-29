@@ -7,10 +7,16 @@ enum ToolbarPlacement {
     static func resolve(
         selection: CGRect,
         visibleFrame: CGRect,
-        toolbarSize: CGSize
+        toolbarSize: CGSize,
+        customOrigin: CGPoint? = nil
     ) -> CGRect {
-        let selection = selection.standardized
         let safeFrame = visibleFrame.standardized.insetBy(dx: displayInset, dy: displayInset)
+        if let customOrigin {
+            let origin = clampedOrigin(customOrigin, in: safeFrame, toolbarSize: toolbarSize)
+            return CGRect(origin: origin, size: toolbarSize)
+        }
+
+        let selection = selection.standardized
         let centeredX = selection.midX - (toolbarSize.width / 2)
         let belowY = selection.minY - spacing - toolbarSize.height
         let aboveY = selection.maxY + spacing
@@ -24,11 +30,36 @@ enum ToolbarPlacement {
             proposedY = selection.minY + spacing
         }
 
-        return CGRect(
-            x: clamp(centeredX, minimum: safeFrame.minX, maximum: safeFrame.maxX - toolbarSize.width),
-            y: clamp(proposedY, minimum: safeFrame.minY, maximum: safeFrame.maxY - toolbarSize.height),
-            width: toolbarSize.width,
-            height: toolbarSize.height
+        let origin = clampedOrigin(
+            CGPoint(x: centeredX, y: proposedY),
+            in: safeFrame,
+            toolbarSize: toolbarSize
+        )
+        return CGRect(origin: origin, size: toolbarSize)
+    }
+
+    static func movedOrigin(
+        from startOrigin: CGPoint,
+        localTranslation: CGSize,
+        visibleFrame: CGRect,
+        toolbarSize: CGSize
+    ) -> CGPoint {
+        let safeFrame = visibleFrame.standardized.insetBy(dx: displayInset, dy: displayInset)
+        let proposed = CGPoint(
+            x: startOrigin.x + localTranslation.width,
+            y: startOrigin.y - localTranslation.height
+        )
+        return clampedOrigin(proposed, in: safeFrame, toolbarSize: toolbarSize)
+    }
+
+    private static func clampedOrigin(
+        _ origin: CGPoint,
+        in safeFrame: CGRect,
+        toolbarSize: CGSize
+    ) -> CGPoint {
+        CGPoint(
+            x: clamp(origin.x, minimum: safeFrame.minX, maximum: safeFrame.maxX - toolbarSize.width),
+            y: clamp(origin.y, minimum: safeFrame.minY, maximum: safeFrame.maxY - toolbarSize.height)
         )
     }
 

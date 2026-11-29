@@ -261,4 +261,63 @@ final class OverlayControllerTests: XCTestCase {
 
         XCTAssertEqual(hostingView.rootView.viewModel.visibleFrame, suppliedVisibleFrame)
     }
+
+    func testUndoingAllAnnotationsExitsAnnotationModeSoSelectionEdgesCanBeResized() throws {
+        let (controller, view) = try makeWindowOverlay(mode: .region)
+        defer { controller.dismissAll() }
+        let display = view.viewModel.display
+        let selection = SelectionModel(rect: display.frame.insetBy(dx: 40, dy: 40))
+        view.onSelectionCommitted(display.id, selection)
+
+        view.onToolbarAction(.rectangle)
+        XCTAssertTrue(view.viewModel.isAnnotating)
+        let model = view.viewModel.annotationModel
+        model.gestureChanged(startLocation: CGPoint(x: 80, y: 80), location: CGPoint(x: 160, y: 140))
+        model.gestureEnded(startLocation: CGPoint(x: 80, y: 80), location: CGPoint(x: 160, y: 140))
+        model.gestureChanged(startLocation: CGPoint(x: 200, y: 120), location: CGPoint(x: 280, y: 200))
+        model.gestureEnded(startLocation: CGPoint(x: 200, y: 120), location: CGPoint(x: 280, y: 200))
+        XCTAssertEqual(model.document.annotations.count, 2)
+
+        // First undo leaves one shape, so annotation mode remains active.
+        view.onToolbarAction(.undo)
+        XCTAssertEqual(model.document.annotations.count, 1)
+        XCTAssertTrue(view.viewModel.isAnnotating)
+
+        // Second undo clears all shapes, exiting annotation mode so edges can be resized again.
+        view.onToolbarAction(.undo)
+        XCTAssertTrue(model.document.annotations.isEmpty)
+        XCTAssertFalse(view.viewModel.isAnnotating)
+
+        // Cancelling an active text editor with no other annotations also exits annotation mode.
+        view.onToolbarAction(.text)
+        XCTAssertTrue(view.viewModel.isAnnotating)
+        model.pointerDown(at: CGPoint(x: 120, y: 120))
+        model.pointerUp(at: CGPoint(x: 120, y: 120))
+        XCTAssertNotNil(model.textEditorOrigin)
+        view.onToolbarAction(.undo)
+        XCTAssertNil(model.textEditorOrigin)
+        XCTAssertFalse(view.viewModel.isAnnotating)
+    }
+
+    func testMovingToolbarPersistsDuringSessionAndResetsOnNewCapture() throws {
+        let (controller, view) = try makeWindowOverlay(mode: .region)
+        defer { controller.dismissAll() }
+        let display = view.viewModel.display
+        let selection = SelectionModel(rect: display.frame.insetBy(dx: 40, dy: 40))
+        view.onSelectionCommitted(display.id, selection)
+
+        XCTAssertNil(view.viewModel.customToolbarOrigin)
+        view.viewModel.moveToolbar(
+            from: CGPoint(x: display.frame.minX + 100, y: display.frame.minY + 100),
+            byLocalTranslation: CGSize(width: 50, height: -80)
+        )
+        XCTAssertEqual(
+            view.viewModel.customToolbarOrigin,
+            CGPoint(x: display.frame.minX + 150, y: display.frame.minY + 180)
+        )
+
+        controller.present(OverlayPresentation(mode: .region, displays: [display]), callbacks: OverlayCallbacks())
+        let next = try overlayView(displayID: display.id)
+        XCTAssertNil(next.viewModel.customToolbarOrigin)
+    }
 }

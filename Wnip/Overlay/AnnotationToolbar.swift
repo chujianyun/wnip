@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 enum OverlayToolbarAction: String, CaseIterable, Equatable, Sendable {
@@ -20,13 +21,20 @@ enum OverlayToolbarAction: String, CaseIterable, Equatable, Sendable {
 }
 
 struct AnnotationToolbar: View {
-    static let preferredSize = CGSize(width: 591, height: 50)
+    static let preferredSize = CGSize(width: 612, height: 50)
 
     @ObservedObject var model: AnnotationCanvasModel
+    let isAnnotating: Bool
     let addingBackground: Bool
     let onAction: (OverlayToolbarAction) -> Void
 
-    init(model: AnnotationCanvasModel? = nil, addingBackground: Bool = false, onAction: @escaping (OverlayToolbarAction) -> Void) {
+    init(
+        model: AnnotationCanvasModel? = nil,
+        isAnnotating: Bool = true,
+        addingBackground: Bool = false,
+        onAction: @escaping (OverlayToolbarAction) -> Void
+    ) {
+        self.isAnnotating = isAnnotating
         self.addingBackground = addingBackground
         self.model = model ?? AnnotationCanvasModel()
         self.onAction = onAction
@@ -34,6 +42,8 @@ struct AnnotationToolbar: View {
 
     var body: some View {
         HStack(spacing: 4) {
+            dragHandle
+
             toolButton(.rectangle, systemImage: "square")
             toolButton(.ellipse, systemImage: "circle")
             toolButton(.line, systemImage: "line.diagonal")
@@ -70,6 +80,29 @@ struct AnnotationToolbar: View {
         .shadow(color: .black.opacity(0.24), radius: 8, y: 3)
     }
 
+    private var dragHandle: some View {
+        VStack(spacing: 3) {
+            ForEach(0..<3, id: \.self) { _ in
+                HStack(spacing: 3) {
+                    Circle().frame(width: 3, height: 3)
+                    Circle().frame(width: 3, height: 3)
+                }
+            }
+        }
+        .foregroundStyle(.black.opacity(0.35))
+        .frame(width: 16, height: 31)
+        .contentShape(Rectangle())
+        .accessibilityLabel("Move Toolbar")
+        .help("拖动调整菜单位置")
+        .onHover { hovering in
+            if hovering {
+                NSCursor.openHand.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+    }
+
     private func toolButton(
         _ action: OverlayToolbarAction,
         systemImage: String,
@@ -83,7 +116,7 @@ struct AnnotationToolbar: View {
                 .foregroundStyle(tint)
                 .frame(width: 31, height: 31)
                 .background(
-                    action.annotationTool == model.selectedTool ? Color.accentColor.opacity(0.16) : .clear,
+                    isAnnotating && action.annotationTool == model.selectedTool ? Color.accentColor.opacity(0.16) : .clear,
                     in: RoundedRectangle(cornerRadius: 6)
                 )
                 .contentShape(Rectangle())

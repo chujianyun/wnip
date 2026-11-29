@@ -172,6 +172,23 @@ final class OverlayInteractionGeometryTests: XCTestCase {
             showsToolbar: false, selection: .zero), .newSelection)
     }
 
+    func testFindsResizeHandleAnywhereAlongSelectionEdges() {
+        let selection = CGRect(x: 100, y: 100, width: 400, height: 200)
+        let edgeCases: [(CGPoint, SelectionHandle)] = [
+            (CGPoint(x: 160, y: 300), .top),
+            (CGPoint(x: 420, y: 100), .bottom),
+            (CGPoint(x: 100, y: 140), .left),
+            (CGPoint(x: 500, y: 260), .right)
+        ]
+
+        for (point, expectedHandle) in edgeCases {
+            XCTAssertEqual(
+                OverlayInteractionGeometry.resizeHandle(at: point, selection: selection),
+                expectedHandle
+            )
+        }
+    }
+
     private func candidate(id: UInt32, frame: CGRect) -> CaptureCandidateWindow {
         CaptureCandidateWindow(
             id: id,
